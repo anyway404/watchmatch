@@ -44,26 +44,28 @@ export function useDiscoverQueue(
 ) {
   const [state, setState] = useState<QueueState>(INITIAL);
   const seen = useRef(new Set<string>(excludeKeys));
-  const inFlight = useRef(false);
-  const controllerRef = useRef<AbortController | null>(null);
-
-  // Laufende Anfrage abbrechen, wenn die Komponente verschwindet.
-  useEffect(() => () => controllerRef.current?.abort(), []);
 
   const needsMore = !state.error && !state.exhausted && state.items.length < PREFETCH_AT;
   const { nextPage, totalPages } = state;
 
+  /*
+   * Jeder Effektlauf besitzt seine eigene Anfrage und bricht sie im Cleanup ab.
+   * Wichtig für React Strict Mode (Dev), Activity/Navigation und Filterwechsel:
+   * Der Effekt wird dann erneut ausgeführt und startet die Anfrage sauber neu –
+   * es gibt keine "läuft gerade"-Sperre, die hängen bleiben könnte.
+   * Während eine Anfrage läuft, ändern sich die Abhängigkeiten nicht (Swipen verkürzt
+   * nur die Warteschlange, `needsMore` bleibt true), daher kein unnötiger Abbruch.
+   */
   useEffect(() => {
-    if (!needsMore || inFlight.current) return;
-    inFlight.current = true;
+    if (!needsMore) return;
     const controller = new AbortController();
-    controllerRef.current = controller;
 
     (async () => {
       let page = nextPage;
       let pages = totalPages;
       let results: number | null = null;
       const fresh: MediaItem[] = [];
+      const freshKeys = new Set<string>();
 
       try {
         for (
@@ -76,12 +78,16 @@ export function useDiscoverQueue(
           results = res.totalResults;
           page += 1;
           for (const item of res.items) {
-            if (seen.current.has(item.key)) continue;
-            seen.current.add(item.key);
+            if (seen.current.has(item.key) || freshKeys.has(item.key)) continue;
+            freshKeys.add(item.key);
             fresh.push(item);
           }
         }
 
+        if (controller.signal.aborted) return;
+        // Erst nach erfolgreichem Laden als "gesehen" markieren – abgebrochene
+        // Anfragen dürfen keine Titel verschlucken.
+        freshKeys.forEach((key) => seen.current.add(key));
         setState((s) => ({
           ...s,
           items: [...s.items, ...fresh],
@@ -100,10 +106,10 @@ export function useDiscoverQueue(
               ? err
               : new ApiClientError("unknown", "Unerwarteter Fehler beim Laden der Titel."),
         }));
-      } finally {
-        inFlight.current = false;
       }
     })();
+
+    return () => controller.abort();
   }, [needsMore, nextPage, totalPages, mediaType, filters]);
 
   /** Entfernt die oberste Karte (nach Like/Dislike) und liefert sie zurück. */

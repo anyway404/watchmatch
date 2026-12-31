@@ -87,51 +87,32 @@ Zwischengespeichert wird mit `"use cache"` und `cacheLife`: Genres wochenweise, 
 - Streaming-Verfügbarkeiten: JustWatch (über TMDB), im Footer genannt. Die Daten stammen immer live aus der API und können sich jederzeit ändern.
 - Logos von Streaming-Diensten erscheinen nur als Kennzeichnung der Verfügbarkeit, nie als Teil der WatchMatch-Marke.
 
-## Ausblick: Team-Modus mit Supabase
+## Team-Modus (Supabase) – in Arbeit
 
-Das MVP läuft bewusst ohne Backend. Der geplante Team-Modus lässt sich ergänzen, ohne die bestehenden Komponenten umzubauen:
+Gemeinsam swipen: Wer eine Session erstellt, legt Modus und Filter fest und teilt einen Einladungslink. Ein Titel ist ein **gemeinsames Match**, wenn **alle** Teilnehmer ihn geliked haben. Teilnehmer melden sich anonym an (Supabase Anonymous Sign-in) und geben nur einen Anzeigenamen ein.
 
-- `MediaItem.key` (`movie-123`, `tv-456`) ist bereits eine eindeutige ID über beide Modi hinweg.
-- Likes laufen zentral über `addMatch()` in `src/lib/storage.ts`. Dort kommt später zusätzlich der Supabase-Aufruf hin.
-- Eine Swipe-Session (`DiscoverSession`) hat bereits feste Filter. Diese werden zur gemeinsamen Session-Konfiguration.
+### Einrichtung
 
-Geplantes Datenmodell:
+1. Auf [supabase.com](https://supabase.com/) ein kostenloses Projekt anlegen (Region z. B. Central EU / Frankfurt).
+2. **Authentication → Sign In / Providers**: „Allow anonymous sign-ins“ aktivieren.
+3. **SQL Editor**: Inhalt von `supabase/migrations/20261231000000_team_mode.sql` einfügen und ausführen.
+4. **Project Settings → API Keys**: Project URL und **Publishable Key** (`sb_publishable_…`) in `.env.local` eintragen:
+   ```env
+   NEXT_PUBLIC_SUPABASE_URL=https://<projekt>.supabase.co
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+   ```
+   Niemals den Secret Key (`sb_secret_…`) verwenden.
+5. Dev-Server neu starten und `/team` öffnen. Die Einrichtungsprüfung testet Zugangsdaten, anonyme Anmeldung, Schema und Realtime live und nennt bei Problemen den nächsten Schritt.
 
-```sql
-create table sessions (
-  id uuid primary key default gen_random_uuid(),
-  media_type text not null check (media_type in ('movie', 'tv')),
-  genre_ids int[] not null default '{}',
-  provider_ids int[] not null default '{}',
-  invite_code text unique not null,          -- für den Einladungslink /join/<code>
-  created_at timestamptz default now()
-);
+### Datenmodell und Sicherheit
 
-create table participants (
-  id uuid primary key default gen_random_uuid(),
-  session_id uuid references sessions on delete cascade,
-  display_name text not null,
-  joined_at timestamptz default now()
-);
+| Tabelle | Inhalt |
+| --- | --- |
+| `team_sessions` | Einladungscode (8 Zeichen), Modus, Filter-IDs und -Namen, Ersteller |
+| `team_participants` | Teilnehmer (anonyme User-ID + Anzeigename), max. 12 pro Session |
+| `team_swipes` | Like/Nope pro Teilnehmer und Titel, bei Likes mit Titel-Momentaufnahme |
 
-create table swipes (
-  session_id uuid references sessions on delete cascade,
-  participant_id uuid references participants on delete cascade,
-  media_key text not null,                   -- z. B. 'movie-157336'
-  liked boolean not null,
-  created_at timestamptz default now(),
-  primary key (participant_id, media_key)
-);
-```
-
-Ein gemeinsames Match liegt vor, wenn **alle** Teilnehmer einer Session denselben Titel geliked haben:
-
-```sql
-select s.media_key
-from swipes s
-where s.session_id = $1 and s.liked
-group by s.media_key
-having count(*) = (select count(*) from participants p where p.session_id = $1);
-```
-
-Neue Matches werden über Supabase Realtime (`postgres_changes` auf `swipes`) an alle Teilnehmer verteilt.
+- Row Level Security auf allen Tabellen: Man liest nur Sessions, in denen man Teilnehmer ist, und schreibt nur eigene Swipes.
+- Erstellen, Vorschau und Beitreten laufen über geprüfte Datenbankfunktionen (`create_team_session`, `get_team_session_preview`, `join_team_session`).
+- Teilnehmer und Swipes werden über Supabase Realtime live verteilt. RLS gilt auch für Realtime.
+- Optionale Aufräum-Abfragen für alte anonyme Nutzer und Sessions stehen am Ende des SQL-Skripts.

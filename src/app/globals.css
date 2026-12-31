@@ -1,26 +1,118 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* ------------------------------------------------------------------
+   WatchMatch Design-System
+   Dark Mode ist Standard. Alle Farben als Tokens, damit Komponenten
+   nur semantische Klassen (bg-surface, text-muted, …) verwenden.
+------------------------------------------------------------------- */
+@theme {
+  --color-ink: #050505; /* Seitenhintergrund */
+  --color-surface: #121212; /* Karten, Panels */
+  --color-surface-2: #1c1c1c; /* erhöhte Flächen, Chips */
+  --color-surface-3: #2a2a2a; /* Hover-Flächen */
+  --color-line: #2e2e2e; /* Rahmen */
+  --color-brand: #e50914; /* primärer Akzent */
+  --color-brand-hover: #f6121d;
+  --color-brand-soft: rgb(229 9 20 / 0.14);
+  --color-fg: #ffffff; /* Haupttext */
+  --color-muted: #a3a3a3; /* Sekundärtext */
+  --color-subtle: #6b6b6b; /* Tertiärtext */
+  --color-like: #22c55e;
+  --color-dislike: #e50914;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display-face), var(--font-geist-sans), sans-serif;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --radius-card: 1.5rem;
+
+  --shadow-card: 0 24px 60px -20px rgb(0 0 0 / 0.85);
+  --shadow-glow: 0 0 0 1px rgb(229 9 20 / 0.35), 0 18px 50px -12px rgb(229 9 20 / 0.45);
+
+  --animate-fade-up: fade-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-float: float 6s ease-in-out infinite;
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes shimmer {
+    from {
+      background-position: -200% 0;
+    }
+    to {
+      background-position: 200% 0;
+    }
+  }
+
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-8px);
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html {
+    background: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background:
+      radial-gradient(1200px 600px at 50% -10%, rgb(229 9 20 / 0.12), transparent 60%),
+      var(--color-ink);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+  }
+
+  ::selection {
+    background: var(--color-brand);
+    color: #fff;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 3px;
+    border-radius: 0.5rem;
+  }
+}
+
+@layer components {
+  /* Skeleton-Fläche für Ladezustände */
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      var(--color-surface) 0%,
+      var(--color-surface-2) 50%,
+      var(--color-surface) 100%
+    );
+    background-size: 200% 100%;
+    animation: var(--animate-shimmer);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
